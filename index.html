@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>沖繩之旅 2026 | 完整精確版</title>
+    <script src="https://unpkg.com/vue@3/dist/vue.global.js"></script>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        @import url('https://fonts.googleapis.com/css2?family=Zen+Maru+Gothic:wght@400;700&display=swap');
+        body { font-family: 'Zen Maru Gothic', sans-serif; background-color: #FFFDF5; color: #444; -webkit-tap-highlight-color: transparent; }
+        .glass-card { background: rgba(255, 255, 255, 0.9); backdrop-filter: blur(10px); border: 1px solid rgba(255, 230, 150, 0.2); }
+        .hide-scrollbar::-webkit-scrollbar { display: none; }
+        .weather-card { background: linear-gradient(135deg, #e0f2fe 0%, #bae6fd 100%); border: 1px solid #7dd3fc; }
+        .tiger-gradient { background: linear-gradient(135deg, #ffcc33 0%, #ffb300 100%); }
+    </style>
+</head>
+<body>
+<div id="app" class="max-w-md mx-auto min-h-screen pb-32 relative bg-[#FFFDF5] shadow-2xl">
+    <header class="p-6 bg-white/50 sticky top-0 z-50 backdrop-blur-md border-b border-amber-100">
+        <div class="flex justify-between items-center">
+            <div>
+                <h1 class="text-2xl font-bold text-amber-900">沖繩之旅 🏝️</h1>
+                <p class="text-[10px] text-amber-700 font-bold tracking-widest uppercase">2026.04.05 - 04.11</p>
+            </div>
+            <div @click="fetchWeather" class="weather-card px-3 py-2 rounded-2xl shadow-sm cursor-pointer active:scale-95 transition-transform">
+                <div v-if="weather.temp !== null" class="flex items-center gap-2">
+                    <img :src="`https://openweathermap.org/img/wn/${weather.icon}.png`" class="w-8 h-8">
+                    <div class="text-right">
+                        <p class="text-xs font-black text-sky-700">{{ weather.temp }}°C</p>
+                        <p class="text-[8px] font-bold text-sky-500">那霸市</p>
+                    </div>
+                </div>
+                <div v-else class="text-[10px] text-sky-400 font-bold flex items-center gap-1">
+                    <i data-lucide="refresh-cw" class="w-3 h-3 animate-spin"></i> 天氣更新
+                </div>
+            </div>
+        </div>
+    </header>
+
+    <main class="px-5 mt-4">
+        <section v-if="currentView === 'itinerary'" class="space-y-4">
+            <div class="flex overflow-x-auto py-2 hide-scrollbar space-x-3">
+                <button v-for="(date, index) in dateRange" :key="index" @click="activeDay = index + 1" :class="activeDay === index + 1 ? 'bg-amber-400 text-white shadow-lg scale-110' : 'bg-white text-stone-400'" class="flex-shrink-0 w-14 h-14 rounded-full flex flex-col items-center justify-center text-xs font-bold transition-all border border-amber-100">
+                    <span class="text-[9px] opacity-70">D{{ index + 1 }}</span><span class="text-sm">{{ date.m }}/{{ date.d }}</span>
+                </button>
+            </div>
+            
+            <div class="bg-stone-800 text-amber-200 p-4 rounded-3xl flex items-center gap-3 shadow-md">
+                <i data-lucide="hotel" class="w-5 h-5"></i>
+                <div class="flex-1">
+                    <p class="text-[9px] font-bold opacity-60 uppercase">Tonight's Stay</p>
+                    <p class="font-bold text-xs">{{ activeDay <= 3 ? 'Twin Line Hotel Yanbaru' : 'The 皇家花園那霸 Iconic' }}</p>
+                </div>
+                <button @click="openMap(activeDay <= 3 ? 'TWIN LINE HOTEL YANBARU OKINAWA' : 'The Royal Park Hotel Iconic Naha')" class="bg-white/10 p-2 rounded-full active:bg-white/20">
+                    <i data-lucide="map-pin" class="w-4 h-4"></i>
+                </button>
+            </div>
+
+            <div class="space-y-4">
+                <div v-for="item in filteredItinerary" :key="item.id" class="glass-card p-5 rounded-[2rem] border-l-4 shadow-sm" :style="{borderColor: getTypeColor(item.category)}">
+                    <div class="flex justify-between items-start">
+                        <div class="flex-1">
+                            <div class="flex gap-2 mb-2 items-center">
+                                <span class="text-xs font-bold font-mono bg-amber-50 rounded px-1 text-amber-700">{{ item.time }}</span>
+                                <span class="text-[9px] bg-stone-100 px-2 py-0.5 rounded font-bold uppercase text-stone-500">{{ item.category }}</span>
+                            </div>
+                            <div class="font-bold text-base mb-1 text-stone-800">{{ item.location }}</div>
+                        </div>
+                        <button v-if="item.location && item.category !== '航班'" @click="openMap(item.mapSearch || item.location)" class="bg-stone-50 p-3 rounded-2xl text-stone-400 active:bg-amber-100 active:text-amber-600">
+                            <i data-lucide="map" class="w-5 h-5"></i>
+                        </button>
+                    </div>
+                    <div class="text-xs text-stone-500 leading-relaxed mt-2 whitespace-pre-line">{{ item.note }}</div>
+                </div>
+            </div>
+        </section>
+
+        <section v-if="currentView === 'flight'" class="space-y-6">
+            <div v-for="type in ['dep', 'ret']" :key="type" :class="type === 'dep' ? 'tiger-gradient text-amber-950' : 'bg-stone-800 text-amber-100'" class="rounded-[2.5rem] p-6 shadow-xl">
+                <div class="flex justify-between items-center mb-6 text-center">
+                    <div><p class="text-3xl font-black">{{ type === 'dep' ? 'TPE' : 'OKA' }}</p></div>
+                    <div class="flex-1 px-4">
+                        <p class="text-[11px] font-black tracking-widest">{{ type === 'dep' ? 'IT 230' : 'IT 233' }}</p>
+                        <div class="h-[1px] bg-current opacity-30 my-1"></div>
+                        <p class="text-[10px] font-bold">{{ type === 'dep' ? '06:50 - 09:20' : '21:40 - 22:10' }}</p>
+                    </div>
+                    <div><p class="text-3xl font-black">{{ type === 'dep' ? 'OKA' : 'TPE' }}</p></div>
+                </div>
+                <div class="grid grid-cols-3 gap-2 bg-white/20 rounded-2xl py-3 px-2 backdrop-blur-sm">
+                    <div class="text-center"><p class="text-[9px] font-bold opacity-70 mb-1">登機</p><input v-model="flights[type].boarding" class="text-center font-black text-sm uppercase bg-transparent w-full"></div>
+                    <div class="text-center border-l border-current/10"><p class="text-[9px] font-bold opacity-70 mb-1">登機門</p><input v-model="flights[type].gate" class="text-center font-black text-sm uppercase bg-transparent w-full"></div>
+                    <div class="text-center border-l border-current/10"><p class="text-[9px] font-bold opacity-70 mb-1">座位</p><input v-model="flights[type].seat" class="text-center font-black text-sm uppercase bg-transparent w-full"></div>
+                </div>
+            </div>
+            <div class="bg-amber-100 p-5 rounded-3xl space-y-3">
+                <h3 class="text-xs font-bold text-amber-900 flex items-center gap-2"><i data-lucide="car" class="w-4 h-4"></i> Sky Rent a Car 取還資訊</h3>
+                <div class="text-[11px] text-amber-800 space-y-2">
+                    <p><b>取車 (D1):</b> 1 Chome-23-8 Gushi, Naha (具志店)</p>
+                    <p><b>還車 (D4):</b> 2 Chome-6-16 Kume, Naha (那霸店)</p>
+                    <p><b>預約號:</b> 247139620 | <b>密碼:</b> 775ad774</p>
+                </div>
+            </div>
+        </section>
+
+        <section v-if="currentView === 'finance'" class="space-y-6">
+            <div class="bg-amber-100 rounded-[2.5rem] p-6 text-center">
+                <div class="flex justify-between items-center mb-4 text-xs font-bold text-amber-800">
+                    <span>匯率 1 JPY =</span>
+                    <input v-model.number="finance.rate" type="number" step="0.001" class="w-16 text-center text-amber-600 bg-white rounded-full">
+                </div>
+                <div class="grid grid-cols-2 gap-4">
+                    <div class="bg-white/60 p-4 rounded-3xl"><p class="text-[9px] font-bold opacity-60">日圓</p><p class="text-lg font-black">¥ {{ totalJPY.toLocaleString() }}</p></div>
+                    <div class="bg-white/60 p-4 rounded-3xl"><p class="text-[9px] font-bold opacity-60">台幣</p><p class="text-lg font-black">NT$ {{ totalTWD.toLocaleString() }}</p></div>
+                </div>
+            </div>
+            <div class="flex gap-2"><input v-model="newExpense.name" placeholder="品項" class="flex-1 bg-white px-4 py-3 rounded-2xl shadow-sm text-sm"><input v-model.number="newExpense.amount" type="number" placeholder="日幣" class="w-24 bg-white px-4 py-3 rounded-2xl shadow-sm text-sm"><button @click="addExpense" class="bg-stone-800 text-white px-5 rounded-2xl font-bold">＋</button></div>
+            <div class="space-y-3">
+                <div v-for="(exp, idx) in finance.list" :key="idx" class="bg-white p-4 rounded-2xl flex justify-between shadow-sm border border-amber-50">
+                    <p class="text-sm font-bold">{{ exp.name }}</p>
+                    <div class="flex items-center gap-4"><span class="font-black text-amber-600">¥ {{ exp.amount }}</span><button @click="finance.list.splice(idx, 1)" class="text-stone-200">×</button></div>
+                </div>
+            </div>
+        </section>
+    </main>
+
+    <nav class="fixed bottom-6 left-1/2 -translate-x-1/2 w-[90%] glass-card rounded-full px-6 py-4 flex justify-between items-center shadow-2xl z-[100]">
+        <button v-for="v in [{id:'itinerary', icon:'calendar'}, {id:'flight', icon:'plane'}, {id:'finance', icon:'wallet'}, {id:'todo', icon:'list'}]" :key="v.id" @click="currentView = v.id" :class="currentView === v.id ? 'text-amber-600 bg-amber-50 p-2 rounded-2xl' : 'text-stone-300 p-2'"><i :data-lucide="v.icon" class="w-6 h-6"></i></button>
+    </nav>
+</div>
+
+<script>
+    const { createApp, ref, computed, onMounted, watch } = Vue;
+    createApp({
+        setup() {
+            const activeDay = ref(1);
+            const currentView = ref('itinerary');
+            const weather = ref({ temp: null, icon: '' });
+            const dateRange = [{ m: 4, d: 5 }, { m: 4, d: 6 }, { m: 4, d: 7 }, { m: 4, d: 8 }, { m: 4, d: 9 }, { m: 4, d: 10 }, { m: 4, d: 11 }];
+            
+            const fetchWeather = async () => {
+                try {
+                    const res = await fetch('https://api.openweathermap.org/data/2.5/weather?q=Naha,jp&units=metric&appid=da063f918e77a29e1620c354780ef550');
+                    const data = await res.json();
+                    weather.value = { temp: Math.round(data.main.temp), icon: data.weather[0].icon };
+                } catch (e) { weather.value = { temp: '--', icon: '01d' }; }
+            };
+
+            const openMap = (query) => window.open(`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`, '_blank');
+
+            const initialData = {
+                todos: [{text:'護照/日文譯本', done:false}, {text:'VJW 完成', done:false}, {text:'寶寶備用藥/推車', done:false}],
+                flights: { dep: { boarding: '', gate: '', seat: '' }, ret: { boarding: '', gate: '', seat: '' } },
+                finance: { rate: 0.21, list: [] },
+                itinerary: [
+                    // Day 1
+                    { id: 101, day: 1, time: '09:20', category: '交通', location: 'Sky Rent a Car 取車', mapSearch: '1 Chome-23-8 Gushi, Naha, Okinawa 901-0146', note: '至11-B月台搭乘接駁車前往具志店' },
+                    { id: 102, day: 1, time: '11:00', category: '景點', location: 'DMM Kariyushi 水族館', note: '預計11點前抵達' },
+                    { id: 103, day: 1, time: '12:30', category: '美食', location: 'iias 商場午餐', note: '預計14:30離開' },
+                    { id: 104, day: 1, time: '15:30', category: '景點', location: '美國村', mapSearch: 'Mihama American Village', note: '停車：永旺或北谷町美浜公共駐車場\nLeQu 1F有免費足浴' },
+                    { id: 105, day: 1, time: '18:30', category: '交通', location: 'Twin-line Hotel Yanbaru', mapSearch: 'TWIN LINE HOTEL YANBARU OKINAWA', note: '入住飯店' },
+                    
+                    // Day 2
+                    { id: 201, day: 2, time: '09:00', category: '景點', location: '宜野座道路休息站', mapSearch: '宜野座道路休息站', note: '兒童遊戲場遊玩、採買、午餐(停2小時)' },
+                    { id: 202, day: 2, time: '11:20', category: '美食', location: '宜野座 球屋', mapSearch: '車えびレストラン 球屋', note: '享用車海老料理' },
+                    { id: 203, day: 2, time: '15:00', category: '景點', location: '希利歐斯酒造參觀', mapSearch: 'Helios Distillery', note: '預約15:00參觀(約1小時)\n建議計程車來回' },
+                    { id: 204, day: 2, time: '18:30', category: '美食', location: '飯店自助晚餐', note: '飯店內用餐' },
+
+                    // Day 3
+                    { id: 301, day: 3, time: '09:40', category: '景點', location: '瀨底島透明獨木舟', mapSearch: '〒9050227 沖縄県国頭郡本部町字瀬底2631-1', note: '預約09:40場次' },
+                    { id: 302, day: 3, time: '12:00', category: '美食', location: '和風亭 為又店', mapSearch: '和風亭 為又店', note: '名護市區午餐' },
+                    { id: 303, day: 3, time: '14:00', category: '購物', location: '名護市區採購', note: 'Birthday、思夢樂、永旺、唐吉訶德' },
+                    { id: 304, day: 3, time: '17:00', category: '購物', location: 'Nago Bay Market', mapSearch: 'Town Plaza Kanehide Nago Bay Market', note: 'Big 1及超市採買' },
+                    { id: 305, day: 3, time: '18:30', category: '美食', location: '美ら花別邸', mapSearch: '美ら花別邸', note: '飯店旁晚餐' },
+
+                    // Day 4
+                    { id: 401, day: 4, time: '09:30', category: '交通', location: '辦理退房', note: '離開飯店' },
+                    { id: 402, day: 4, time: '10:30', category: '景點', location: '沖繩兒童王國', mapSearch: '沖繩兒童王國', note: '停留3-4小時' },
+                    { id: 403, day: 4, time: '14:00', category: '購物', location: '永旺夢樂城來客夢', note: '午餐與逛街至16:30' },
+                    { id: 404, day: 4, time: '17:30', category: '交通', location: 'Sky Rent a Car 還車', mapSearch: '2 Chome-6-16 Kume, Naha, Okinawa 900-0033', note: '那霸店(久米)還車，需加滿油' },
+                    { id: 405, day: 4, time: '18:30', category: '交通', location: '皇家花園酒店 ICONIC', mapSearch: 'The Royal Park Hotel Iconic Naha', note: '入住。晚餐：鳥貴族' },
+
+                    // Day 5
+                    { id: 501, day: 5, time: '10:00', category: '購物', location: 'PARCO CITY', mapSearch: 'SAN-A浦添西海岸 PARCO CITY', note: '去程：縣廳北口搭公車\n回程：搭計程車' },
+
+                    // Day 6
+                    { id: 601, day: 6, time: '09:00', category: '景點', location: '飯店游泳池', note: '享受飯店設施' },
+                    { id: 602, day: 6, time: '11:30', category: '美食', location: '市區午餐', note: '或於飯店享用自助餐' },
+                    { id: 603, day: 6, time: '14:00', category: '景點', location: '首里城/達摩寺', mapSearch: '首里城', note: '參拜首里城與西來院達摩寺' },
+                    { id: 604, day: 6, time: '16:30', category: '景點', location: 'teamLab Future Park', mapSearch: 'teamLab Future Park Okinawa', note: 'DFS 內參觀' },
+
+                    // Day 7
+                    { id: 701, day: 7, time: '10:00', category: '景點', location: '壺屋通/國際通', note: '最後散步與陶藝街' },
+                    { id: 702, day: 7, time: '18:00', category: '交通', location: '飯店取行李', note: '返回飯店領行李前往機場' },
+                    { id: 703, day: 7, time: '19:00', category: '購物', location: '那霸機場 國內線', note: '最後採購與晚餐' },
+                    { id: 704, day: 7, time: '19:50', category: '航班', location: '那霸機場 報到', note: 'IT233 辦理登機' }
+                ]
+            };
+
+            const storeKey = 'okinawa_v2026_ultimate';
+            const state = JSON.parse(localStorage.getItem(storeKey)) || initialData;
+            const todos = ref(state.todos); const flights = ref(state.flights); const itinerary = ref(state.itinerary); const finance = ref(state.finance); const newExpense = ref({ name: '', amount: null });
+            
+            watch([todos, flights, itinerary, finance], () => { 
+                localStorage.setItem(storeKey, JSON.stringify({ todos: todos.value, flights: flights.value, itinerary: itinerary.value, finance: finance.value })); 
+            }, { deep: true });
+
+            const filteredItinerary = computed(() => itinerary.value.filter(i => i.day === activeDay.value).sort((a,b) => a.time.localeCompare(b.time)));
+            const totalJPY = computed(() => finance.value.list.reduce((sum, item) => sum + (item.amount || 0), 0));
+            const totalTWD = computed(() => Math.round(totalJPY.value * finance.value.rate));
+
+            onMounted(() => { lucide.createIcons(); fetchWeather(); });
+            watch([currentView, activeDay], () => setTimeout(lucide.createIcons, 10));
+
+            return { activeDay, dateRange, currentView, weather, fetchWeather, openMap, todos, itinerary, filteredItinerary, flights, finance, newExpense, totalJPY, totalTWD, addExpense: () => { if(newExpense.value.name && newExpense.value.amount) { finance.value.list.unshift({...newExpense.value}); newExpense.value = {name:'', amount:null}; } }, getTypeColor: (cat) => ({ '景點': '#FBBF24', '交通': '#60A5FA', '航班': '#818CF8', '美食': '#F87171', '購物': '#F472B6' }[cat] || '#A8A29E') };
+        }
+    }).mount('#app');
+</script>
+</body>
+</html>
